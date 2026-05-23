@@ -1,0 +1,228 @@
+
+================================================================================
+  LMS — License Management System  |  Help File
+================================================================================
+
+  LMS is a terminal-based license monitoring and analysis utility designed
+  to work with license files and debug logs. It provides multiple options to
+  inspect license usage, feature availability, expiry status, and live usage
+  tracking. It combines lmstat output processing, awk-based parsing, and
+  interactive menus.
+
+================================================================================
+  USAGE
+================================================================================
+
+    Run interactive menu    lms.sh
+    For help                lms.sh -h
+
+================================================================================
+  SECTION 1 — REQUIREMENTS
+================================================================================
+
+  SYSTEM REQUIREMENTS
+
+    OS          Linux 
+    Shell       bash  (#!/usr/bin/bash — not sh-compatible)
+    awk         GNU awk (gawk) — uses gensub(), match() with array
+    lmstat      Must be accessible via PATH (Cadence / FlexLM tools)
+    less        Required for paginated output (-R flag for color)
+    date        GNU date — uses -d flag for epoch conversion
+    stty        Standard terminal control (suppresses Ctrl+C echo)
+
+  HELPER AWK SCRIPTS  (must exist in same directory as lms.sh)
+
+    features.awk
+      Processes License.dat for all feature operations
+      Used by: -l  -s  -q  -e  -p  and menu options 1-5
+
+    lis_system.awk
+      Processes debug.log for active license queries
+      Used by: -a  and menu option 6
+
+  DATA FILES
+
+    License.dat
+      Path     /home/admin/cadence/installs/LCU43/tools.lnx86/bin/License.dat.bk_18april2026
+      Usage    Required for all feature operations (options 1-5)
+
+    debug.log
+      Path     /home/admin/cadence/installs/LCU43/tools.lnx86/bin/debug.log
+      Usage    Required for active license analysis (option 6)
+
+  ENVIRONMENT VARIABLES
+
+    LM_LICENSE_FILE    5280@192.168.29.234
+                       Points lmstat to the FlexLM license server
+                       Used by: -L  -H  and menu option 7
+
+    PATH               Extended with Cadence tools path:
+                       /home/admin/cadence/Installs/IC251/tools.ln
+                       Ensures lmstat is found without full path
+
+    LANG / LC_ALL      Set to en_US.UTF-8 for consistent text handling
+    TERM               Defaults to xterm-256color if unset
+
+  LICENSE SERVER
+
+    Address    192.168.29.234
+    Port       5280
+    Format     PORT@HOST  (FlexLM standard)
+    Used by    lmstat calls in menu option 7 and CLI flags -L / -H
+
+================================================================================
+  SECTION 2 — MAIN MENU OPTIONS  (run script with no arguments)
+================================================================================
+
+    [1]  List Features
+         View full license inventory from License.dat
+
+    [2]  Search Feature
+         Regex / partial-match search across features
+         Displays feature name, count, version, expiry, and vendor
+
+    [3]  Quantity Filter
+         Show licenses with quantity greater than or equal to a requested minimum
+
+    [4]  Expiry Filter
+         Filter by days, a past/future range, or an exact date range
+
+    [5]  Prefix Filter
+         Group and view licenses by common prefix
+
+    [6]  Active Licenses
+         Parse debug.log — search by feature name and date range
+
+    [7]  Live Server Usage
+         lmstat real-time usage with feature regex and host filter support
+
+    [8]  Help
+         Displays this guide
+
+    [9]  Toggle Ctrl+C
+         Switch between RETURN-to-menu and EXIT mode
+
+    [0]  Exit
+         Close LMS
+
+================================================================================
+  SECTION 3 — COMMAND LINE (CLI) MODE
+================================================================================
+
+  USAGE
+    lms.sh [OPTION] [ARG]
+
+  CORE OPTIONS
+
+    -l                 List all available license features
+    -s <regex>         Search features using pattern (regex-based)
+    -q <n>             Find licenses with minimum quantity as specified
+    -e <expr>          Expiry filter (see date formats below)
+    -p <prefix>        Filter licenses by prefix (case insensitive)
+    -a                 Show active licenses from debug.log (interactive)
+    -L <regex>         Show live license activity matching regex
+    -H <hostname>      Show live license activity for a given host
+    -h                 Display this CLI help page
+
+  COMMON USE CASES
+
+    lms.sh -l                             View all license features
+    lms.sh -s virtuoso                    Search feature using regex
+    lms.sh -q 10                          Find licenses with qty >= 10
+    lms.sh -e 60                          Expiring within next 60 days
+    lms.sh -e -300-300                    Past 300 to next 300 days window
+    lms.sh -e '2025-01-01 2025-12-31'    Exact date range
+    lms.sh -p X                           Find all licenses starting with X
+    lms.sh -L ^virt                       Live usage for features matching ^virt
+    lms.sh -H pine-1                      Live usage checked out on host pine-1
+    lms.sh -L ^cds -H pine-1             Combined feature regex + host filter
+
+  ACTIVE LICENSES  (-a)
+    Launches an interactive sub-menu to search debug.log.
+    Prompts for:
+      Feature regex   (Enter = all features)
+      Date range      MM/DD/YYYY-MM/DD/YYYY  (Enter = all dates)
+    After results:  [R] Refresh   [S] New search   [Q] Back to menu
+
+  LIVE USAGE  (-L / -H)
+    -L ^X          Fetch live server usage for features matching regex X
+    -H pine-1      Fetch live server usage checked out on host pine-1
+    Both flags can be combined:   lms.sh -L ^cds -H pine-1
+
+================================================================================
+  SECTION 4 — INPUT HANDLING
+================================================================================
+
+    q / Q      Quit to main menu
+    s / S      Start a new search with different input
+    r / R      Refresh — re-run same query with live data
+    Enter      Defaults to full listing or predefined values
+    invalid    Handled with retry prompt — no silent failures
+
+================================================================================
+  SECTION 5 — DATE FORMATS
+================================================================================
+
+    Expiry - days      N (integer)                  example: 30
+    Expiry - expired   0                            example: 0
+    Expiry - range     -A-B (past to future days)   example: -10-30
+    Expiry - exact     YYYY-MM-DD YYYY-MM-DD        example: 2025-01-01 2025-12-31
+    Log date range     MM/DD/YYYY-MM/DD/YYYY        example: 04/01/2026-04/30/2026
+
+    Dates are internally converted to epoch seconds for range comparisons.
+    Invalid formats trigger a retry prompt — no silent failures.
+
+================================================================================
+  SECTION 6 — LIVE TRACKING  (Option 7 / -L / -H)
+================================================================================
+
+    Parses lmstat output against the configured license server
+    Displays per-feature: Total / Used / Free license counts
+    Shows User@Host and checkout start time for each active session
+    Supports feature regex and hostname filter simultaneously
+    After results:  [R] Refresh   [S] New search   [Q] Back to menu
+
+================================================================================
+  SECTION 7 — CTRL+C BEHAVIOUR
+================================================================================
+
+    The script traps SIGINT with two configurable modes:
+
+    RETURN (default)
+      Ctrl+C cancels the current operation and returns to the main menu
+
+    EXIT
+      Ctrl+C exits the LMS script immediately
+
+    Toggle between modes using option [9] in the interactive menu.
+    Current mode is printed each time it is toggled.
+
+================================================================================
+  SECTION 8 — ERROR HANDLING
+================================================================================
+
+    Invalid CLI argument      Exits with usage message
+    Missing license file      Clear error shown, operation aborted
+    Missing debug.log         Error shown when option 6 / -a runs
+    Invalid date format       Retry prompt shown
+    Invalid numeric input     Retry prompt shown
+    Empty input               Defaults to full listing
+    lmstat unreachable        Error message with exit code
+    Unknown feature           Warning shown, no crash
+
+================================================================================
+  SECTION 9 — LIMITATIONS
+================================================================================
+
+    Log-based filtering (option 6 / -a) requires debug.log to be present
+    Date parsing depends on correct format — see Section 5 for formats
+    Live tracking requires lmstat to be reachable on the license server
+    Regex search uses extended POSIX regex — standard awk rules apply
+
+================================================================================
+  END OF HELP
+================================================================================
+AUTHOR :Kshitij Pradhan 
+Email Id:- kshitijpradhan25@gmail.com
+
+
